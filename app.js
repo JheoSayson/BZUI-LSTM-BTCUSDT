@@ -1,6 +1,7 @@
 import { BzChart } from 'https://cdn.jsdelivr.net/gh/bonezegei/bzUI/dist/bzChart.min.js';
 import { TinyLSTM } from './tiny-lstm.js';
 import { createUnrollGraph } from './unroll-graph.js';
+import { createBotPanel } from './bot-panel.js';
 
 const SYMBOL = 'BTCUSDT';
 const HORIZON = 20;         // candles to forecast
@@ -19,6 +20,9 @@ const liveEl = document.getElementById('live-dot');
 const accuracyEl = document.getElementById('accuracy');
 
 const chart = new BzChart(document.getElementById('c-btc'), { type: 'candlestick', labels: [], datasets: [], height: 420 });
+
+// Paper-trading bot: a dummy account kept entirely in JavaScript (see wallet.js, trading-bot.js, bot-panel.js).
+const botPanel = createBotPanel();
 
 let WINDOW = Number(windowSelect.value);
 let CANDLES = Number(candlesSelect.value);
@@ -321,6 +325,8 @@ async function tick() {
     updateAccuracy();
     updateGraph();
     updateUnroll();
+    // Re-values the dummy account every tick; while the bot runs, acts once per newly closed candle.
+    botPanel.update({ candles, forecast, interval: INTERVAL });
     statusEl.textContent = `Live · updated ${new Date().toLocaleTimeString()} · ${candles.length} × ${INTERVAL} candles`;
   } catch (err) {
     liveEl.dataset.state = 'error';

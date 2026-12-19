@@ -45,6 +45,25 @@
     .ug-stage { position: relative; height: 420px; border: 1px solid var(--bz-border, #e5e7eb); border-radius: var(--bz-radius-md, 8px); overflow: hidden; touch-action: none; }
     .ug-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
     .ug-canvas:focus-visible { outline: 2px solid var(--bz-focus-ring, #2563eb); outline-offset: -2px; }
+    /* Paper-trading bot card */
+    .btc-controls input[type="number"] { width: 8rem; }
+    .bot-badge { padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; color: #ffffff; background: #6b7280; }
+    .bot-badge[data-state="running"] { background: #16a34a; }
+    .bot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--bz-space-3); }
+    .bot-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--bz-space-3); border: 1px solid var(--bz-border, #e5e7eb); border-radius: var(--bz-radius-md, 8px); }
+    .bot-stat-label { font-size: 0.8rem; color: var(--bz-text-muted, #64748b); }
+    .bot-stat-value { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .bot-stat-sub { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+    [data-sign="pos"] { color: #16a34a; }
+    [data-sign="neg"] { color: #dc2626; }
+    .bot-table-wrap { overflow-x: auto; }
+    .bot-table { width: 100%; min-width: 760px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .bot-table th, .bot-table td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--bz-border, #e5e7eb); white-space: nowrap; }
+    .bot-table th:nth-child(-n+3), .bot-table td:nth-child(-n+3) { text-align: left; }
+    .bot-table th { font-size: 0.8rem; color: var(--bz-text-muted, #64748b); font-weight: 600; }
+    .bot-table td.bot-buy { color: #16a34a; font-weight: 600; }
+    .bot-table td.bot-sell { color: #dc2626; font-weight: 600; }
+    .bot-table td.bot-empty { text-align: left; color: var(--bz-text-muted, #64748b); white-space: normal; }
   </style>
 </head>
 <body>
@@ -108,6 +127,66 @@
         <p id="accuracy" role="status"></p>
       </div>
       <p class="bz-text-muted bz-m-0">Educational demo only. A tiny LSTM on 1-second prices is not a trading signal.</p>
+    </section>
+
+    <section class="bz-card btc-card bz-mt-6" aria-labelledby="t-bot">
+      <div class="btc-controls">
+        <h2 id="t-bot" class="bz-text-lg bz-font-semibold bz-m-0">Paper-trading bot · dummy account</h2>
+        <span id="bot-status" class="bot-badge" data-state="stopped" role="status">Stopped</span>
+        <button type="button" id="bot-start" class="bz-btn">Start</button>
+        <button type="button" id="bot-stop" class="bz-btn bz-btn-outline" disabled>Stop</button>
+        <button type="button" id="bot-reset" class="bz-btn bz-btn-outline">Reset account</button>
+      </div>
+      <div class="btc-controls">
+        <label class="bz-flex bz-items-center bz-gap-2">
+          <span>Threshold ±%</span>
+          <input id="bot-threshold" type="number" class="bz-form-control" min="0" step="0.001" value="0.05">
+        </label>
+        <label class="bz-flex bz-items-center bz-gap-2">
+          <span>Trade size (BTC)</span>
+          <input id="bot-size" type="number" class="bz-form-control" min="0.00001" step="0.001" value="0.01">
+        </label>
+        <label class="bz-flex bz-items-center bz-gap-2">
+          <span>Forecast target</span>
+          <select id="bot-target" class="bz-form-control">
+            <option value="1">Next candle</option>
+            <option value="5">+5 candles</option>
+            <option value="10">+10 candles</option>
+            <option value="20" selected>+20 candles</option>
+          </select>
+        </label>
+      </div>
+      <div class="bot-grid">
+        <div class="bot-stat"><span class="bot-stat-label">Initial balance</span><span class="bot-stat-value" id="bot-initial">10,000.00 USDT · 0.00000 BTC</span></div>
+        <div class="bot-stat"><span class="bot-stat-label">USDT balance</span><span class="bot-stat-value" id="bot-usdt">10,000.00</span></div>
+        <div class="bot-stat"><span class="bot-stat-label">BTC balance</span><span class="bot-stat-value" id="bot-btc">0.00000</span></div>
+        <div class="bot-stat"><span class="bot-stat-label">Position</span><span class="bot-stat-value" id="bot-position">Holding cash</span></div>
+        <div class="bot-stat"><span class="bot-stat-label">Total equity (USDT)</span><span class="bot-stat-value" id="bot-equity">10,000.00</span></div>
+        <div class="bot-stat"><span class="bot-stat-label">Net profit / loss (USDT)</span><span class="bot-stat-value" id="bot-pnl" data-sign="flat">+0.00</span><span class="bot-stat-sub" id="bot-pnl-pct" data-sign="flat">+0.000%</span></div>
+      </div>
+      <div class="btc-info">
+        <p id="bot-signal" class="bz-font-semibold" role="status"></p>
+        <p id="bot-counts" class="bz-text-muted"></p>
+      </div>
+      <div class="bot-table-wrap">
+        <table class="bot-table" aria-label="Executed simulated trades, newest first">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Time</th>
+              <th scope="col">Side</th>
+              <th scope="col">Price (USDT)</th>
+              <th scope="col">Qty (BTC)</th>
+              <th scope="col">Forecast Δ</th>
+              <th scope="col">USDT after</th>
+              <th scope="col">BTC after</th>
+              <th scope="col">Equity after</th>
+            </tr>
+          </thead>
+          <tbody id="bot-trades"></tbody>
+        </table>
+      </div>
+      <p class="bz-text-muted bz-m-0">Paper trading only. The wallet is a JavaScript object in this page: no exchange account, API key or real funds are used, and it resets when the page reloads. The bot acts once per newly closed candle, at that candle's close price.</p>
     </section>
 
     <section class="bz-card btc-net bz-mt-6" aria-labelledby="t-net">
